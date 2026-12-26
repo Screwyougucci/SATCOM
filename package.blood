@@ -1,0 +1,6 @@
+Package {
+    name: "satcommand"
+    entry: "satcommand.main"
+    caps: [.Stdio]
+    test_caps: [.Stdio]
+}

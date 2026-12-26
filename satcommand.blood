@@ -1,0 +1,26 @@
+namespace satcommand
+
+pub fn engine_name() -> str {
+    "SATCOMMAND Blood Core"
+}
+
+pub fn engine_version() -> str {
+    "0.1.0"
+}
+
+pub fn status_line() -> str {
+    "SATCOMMAND_BLOOD_CORE_READY|0.1.0"
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${status_line()}\n")?
+}
+
+test "reports the native engine identity" {
+    assert engine_name() == "SATCOMMAND Blood Core"
+    assert engine_version() == "0.1.0"
+}
+
+test "emits a machine-readable readiness marker" {
+    assert status_line() == "SATCOMMAND_BLOOD_CORE_READY|0.1.0"
+}

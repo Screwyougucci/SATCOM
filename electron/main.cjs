@@ -185,7 +185,7 @@ function createWindow() {
     } catch { /* reject malformed URLs */ }
     return { action: "deny" };
   });
-  if (process.env.VITE_DEV_SERVER_URL) void window.loadURL(process.env.VITE_DEV_SERVER_URL);
+  if (!app.isPackaged) void window.loadURL(process.env.VITE_DEV_SERVER_URL || "http://127.0.0.1:5173");
   else void window.loadFile(path.join(__dirname, "..", "dist", "index.html"));
 }
 

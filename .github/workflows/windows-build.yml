@@ -23,10 +23,31 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install dependencies
+      - name: Install Blood 0.0.24 (checksum verified)
+        shell: pwsh
+        run: |
+          $version = "0.0.24"
+          $base = "https://github.com/anomalyco/blood/releases/download/v$version"
+          $archive = Join-Path $env:RUNNER_TEMP "blood-$version-windows-x86_64.zip"
+          $checksums = Join-Path $env:RUNNER_TEMP "blood-SHA256SUMS.txt"
+          $installer = Join-Path $env:RUNNER_TEMP "blood-install.ps1"
+          Invoke-WebRequest "$base/blood-$version-windows-x86_64.zip" -OutFile $archive
+          Invoke-WebRequest "$base/SHA256SUMS.txt" -OutFile $checksums
+          Invoke-WebRequest "https://raw.githubusercontent.com/anomalyco/blood/v$version/tools/install/install.ps1" -OutFile $installer
+          $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = "4ccd1918b849cb54553112a2b00e8241a4e9b2b5f195dd6adef20937a86e1ab2"
+          if ($actual -ne $expected) { throw "Blood archive SHA-256 mismatch." }
+          & pwsh -NoProfile -File $installer -ArchivePath $archive -ChecksumsPath $checksums -NoPathUpdate
+          if ($LASTEXITCODE -ne 0) { throw "Blood compiler installation failed." }
+          $bloodBin = Join-Path $env:LOCALAPPDATA "Programs\Blood\bin"
+          if (-not (Test-Path (Join-Path $bloodBin "blood.exe"))) { throw "Blood compiler was not installed at the expected path." }
+          Add-Content -Path $env:GITHUB_PATH -Value $bloodBin
+      - name: Install JavaScript dependencies
         run: npm install
-      - name: Run unit tests
+      - name: Run JavaScript unit tests
         run: npm test
+      - name: Check, test, and compile Blood core
+        run: npm run build:blood
       - name: Build React renderer
         run: npm run build
       - name: Package Windows installer

@@ -41,17 +41,22 @@ export default function App() {
     if (!quiet) setRefreshing(true);
     setError("");
     try {
-      const [health, nextImages, nextIss, nextObservations, nextLibrary] = await Promise.all([
+      const results = await Promise.allSettled([
         window.satcommand.getHealth(), window.satcommand.getImages(),
         window.satcommand.getIssPosition(), window.satcommand.getObservations(),
         window.satcommand.listLibrary()
       ]);
-      setCore(health.core);
-      setImages(nextImages);
-      setIss(nextIss);
-      setObservations(nextObservations);
-      setLibrary(nextLibrary);
-      setSlideIndex((current) => Math.min(current, Math.max(0, nextImages.length - 1)));
+      const [healthResult, imagesResult, issResult, observationsResult, libraryResult] = results;
+      const failed: string[] = [];
+      if (healthResult.status === "fulfilled") setCore(healthResult.value.core); else failed.push("app core");
+      if (imagesResult.status === "fulfilled") {
+        setImages(imagesResult.value);
+        setSlideIndex((current) => Math.min(current, Math.max(0, imagesResult.value.length - 1)));
+      } else failed.push("imagery");
+      if (issResult.status === "fulfilled") setIss(issResult.value); else failed.push("ISS telemetry");
+      if (observationsResult.status === "fulfilled") setObservations(observationsResult.value); else failed.push("SatNOGS");
+      if (libraryResult.status === "fulfilled") setLibrary(libraryResult.value); else failed.push("image library");
+      setError(failed.length ? `Some sources are unavailable: ${failed.join(", ")}. Other feeds remain active.` : "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load satellite data.");
     } finally {
@@ -74,6 +79,9 @@ export default function App() {
     const timer = window.setInterval(() => setSlideIndex((index) => (index + 1) % images.length), 6500);
     return () => window.clearInterval(timer);
   }, [playing, images.length]);
+  useEffect(() => {
+    if (playing && selectedImage && currentImage) setSelectedImage(currentImage);
+  }, [slideIndex, playing]);
 
   const currentImage = images[slideIndex] ?? images[0];
   const filteredObservations = useMemo(() => observations.filter((item) =>
@@ -139,7 +147,7 @@ export default function App() {
                 {currentImage ? <img className="hero-image" src={currentImage.url} alt={currentImage.title} /> : <div className="image-placeholder"><Satellite size={34} />Waiting for imagery sources…</div>}
                 <div className="hero-image-footer">
                   <div><h2>{currentImage?.title ?? "Satellite imagery"}</h2><p>{currentImage?.description ?? "Public satellite imagery will appear here."}</p></div>
-                  <button className="round-button" onClick={() => currentImage && setSelectedImage(currentImage)} title="Open slideshow"><Aperture size={17} /></button>
+                  <button className="round-button" onClick={() => { if (currentImage) { setSelectedImage(currentImage); setPlaying(true); } }} title="Open slideshow"><Aperture size={17} /></button>
                 </div>
               </div>
               <div className="right-stack">
@@ -216,7 +224,7 @@ export default function App() {
       </main>
 
       {selectedImage && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Satellite image viewer">
-        <div className="image-modal"><div className="modal-top"><div><span className="source-tag">{selectedImage.source}</span><strong>{selectedImage.title}</strong></div><button className="icon-button" onClick={() => setSelectedImage(null)}><X size={18}/></button></div>
+        <div className="image-modal"><div className="modal-top"><div><span className="source-tag">{selectedImage.source}</span><strong>{selectedImage.title}</strong></div><button className="icon-button" onClick={() => { setSelectedImage(null); setPlaying(false); }}><X size={18}/></button></div>
           <div className="modal-image-wrap"><img src={selectedImage.url} alt={selectedImage.title}/><button className="modal-arrow left" onClick={() => { stepSlide(-1); setSelectedImage(images[(slideIndex - 1 + images.length) % images.length]); }}><ChevronLeft/></button><button className="modal-arrow right" onClick={() => { stepSlide(1); setSelectedImage(images[(slideIndex + 1) % images.length]); }}><ChevronRight/></button></div>
           <div className="modal-bottom"><span>{selectedImage.description} • Credit: {selectedImage.credit}</span><div><button className={`button-secondary ${playing ? "active-toggle" : ""}`} onClick={() => setPlaying(!playing)}>{playing ? "Pause slideshow" : "Play slideshow"}</button><button className="button-primary" onClick={() => void download(selectedImage)}><ArrowDownToLine size={14}/> Save image</button></div></div>
         </div>
